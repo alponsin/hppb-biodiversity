@@ -1,7 +1,11 @@
+# Refreshes observations.csv from the iNaturalist API and commits it.
+# Connect Cloud ("Automatically publish on push") then redeploys the app.
 name: Update iNaturalist data
 
 on:
   schedule:
+    # Every Sunday 20:00 UTC (= Monday 03:00 WIB).
+    # The first run of each month does a full re-download; the others are incremental.
     - cron: "0 20 * * 0"
   workflow_dispatch:
     inputs:
@@ -33,8 +37,18 @@ jobs:
           use-public-rspm: true
 
       - name: Install R packages
-        run: Rscript -e 'install.packages(c("httr2", "dplyr", "tidyr", "purrr", "readr", "tibble"))'
+        run: |
+          Rscript -e '
+            pkgs <- c("httr2", "jsonlite", "dplyr", "tidyr", "purrr", "readr", "tibble")
+            install.packages(pkgs)
+            missing <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
+            if (length(missing)) stop("Could not install: ", paste(missing, collapse = ", "))
+            cat("All packages available. jsonlite", as.character(packageVersion("jsonlite")),
+                "| httr2", as.character(packageVersion("httr2")), "\n")
+          '
 
+      # Keeps the raw observations + taxon names between runs so weekly updates are fast.
+      # If the cache is missing, update_data.R simply does a full download.
       - name: Restore cache
         uses: actions/cache@v4
         with:
@@ -48,12 +62,14 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             if [ "${{ github.event.inputs.full }}" = "true" ]; then ARGS="--full"; fi
           else
+            # scheduled run: full refresh on the first Sunday of the month
             if [ "$(date -u +%d | sed 's/^0//')" -le 7 ]; then ARGS="--full"; fi
           fi
           echo "Running: Rscript update_data.R $ARGS"
           git show HEAD:observations.csv > /tmp/old.csv 2>/dev/null || : > /tmp/old.csv
           Rscript update_data.R $ARGS
 
+      # Protects the live dashboard from an API hiccup that returns a partial download.
       - name: Sanity check
         if: ${{ github.event.inputs.force != 'true' }}
         run: |
