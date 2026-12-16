@@ -1,0 +1,8 @@
+# Local cache used by update_data.R (do not deploy / commit)
+cache/
+
+# Secrets and local settings
+.Renviron
+.Rhistory
+.Rproj.user/
+rsconnect/
