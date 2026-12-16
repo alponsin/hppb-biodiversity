@@ -37,7 +37,15 @@ jobs:
           use-public-rspm: true
 
       - name: Install R packages
-      run: Rscript -e 'install.packages(c("httr2", "jsonlite", "dplyr", "tidyr", "purrr", "readr", "tibble"))'
+        run: |
+          Rscript -e '
+            pkgs <- c("httr2", "jsonlite", "dplyr", "tidyr", "purrr", "readr", "tibble")
+            install.packages(pkgs)
+            missing <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
+            if (length(missing)) stop("Could not install: ", paste(missing, collapse = ", "))
+            cat("All packages available. jsonlite", as.character(packageVersion("jsonlite")),
+                "| httr2", as.character(packageVersion("httr2")), "\n")
+          '
 
       # Keeps the raw observations + taxon names between runs so weekly updates are fast.
       # If the cache is missing, update_data.R simply does a full download.
